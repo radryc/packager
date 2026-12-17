@@ -120,14 +120,26 @@ Archive paths are validated: empty paths, absolute paths, and paths containing
 `..` are rejected to prevent extraction traversal. Symlinks carry their target in
 `LinkTarget` and are not followed at write time.
 
-### Envelope encryption
+### Envelope encryption & Post-Quantum ML-KEM wrapping
 
 `pipeline/envelope.go` provides envelope encryption on top of the archive
 format: `EncryptEnvelope`/`DecryptEnvelope`, a `KeyProvider` interface,
 `StaticKeyProvider`, and `KeyRingProvider` with `Rotate`/`AddKey`. The envelope
-format (`PKGRv2`) wraps a per-object data key with an AES-256-GCM KEK, records
+format (`PKGRv2`) wraps a per-object data key with a KEK, records
 the key ID, and retains a legacy v1 fallback for older ciphertext. Use this when
 keys must rotate independently of archive files.
+
+For post-quantum key transport, `pipeline/pqkem.go` provides `HybridKEMKeyProvider`
+and `HybridKEMKeyRingProvider` implementing `KeyProvider` with **hybrid X25519 +
+ML-KEM-768** (FIPS 203), a domain-separated `SHA3-256` combiner, `HKDF-SHA3-256`,
+and `AES-256-GCM`:
+
+```go
+pair, err := pipeline.GenerateHybridKEMKeyPair("prod-pq-v1")
+provider, err := pipeline.NewHybridKEMKeyProvider(pair) // or NewHybridKEMKeyRingProvider(...)
+sealed, err := pipeline.EncryptEnvelope(ctx, provider, aad, plaintext)
+opened, err := pipeline.DecryptEnvelope(ctx, provider, aad, sealed)
+```
 
 ### Reading an archive
 
